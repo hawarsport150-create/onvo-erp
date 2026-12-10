@@ -22,10 +22,28 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Create Android WebView Project
         run: |
           mkdir -p apk-project/app/src/main/java/com/hawar/onvoerp
           mkdir -p apk-project/app/src/main/res/values
+          mkdir -p apk-project/gradle/wrapper
+
+          cat << 'EOF' > apk-project/gradle/wrapper/gradle-wrapper.properties
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          distributionUrl=https\://services.gradle.org/distributions/gradle-8.4-bin.zip
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          EOF
+
+          cat << 'EOF' > apk-project/gradlew
+          #!/usr/bin/env sh
+          exec gradle "$@"
+          EOF
+          chmod +x apk-project/gradlew
 
           cat << 'EOF' > apk-project/settings.gradle
           rootProject.name = "ONVO ERP"
@@ -142,13 +160,10 @@ jobs:
           }
           EOF
 
-          gradle wrapper --gradle-version 8.2 --distribution-type bin -p apk-project
-
       - name: Build Debug APK
         run: |
           cd apk-project
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
