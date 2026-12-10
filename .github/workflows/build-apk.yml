@@ -13,57 +13,145 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK & Capacitor
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Create Android WebView Project
         run: |
-          mkdir -p android-app
-          cd android-app
-          npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap init "ONVO ERP" "com.hawar.onvoerp" --web-dir=www
-          mkdir -p www
-          cat << 'EOF' > www/index.html
-          <!DOCTYPE html>
-          <html lang="ar" dir="rtl">
-          <head>
-            <meta charset="UTF-8" />
-            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-            <title>ONVO ERP</title>
-            <style>
-              html, body, iframe {
-                margin: 0;
-                padding: 0;
-                width: 100%;
-                height: 100%;
-                border: none;
-              }
-            </style>
-          </head>
-          <body>
-            <iframe src="https://hawarsport150-create.github.io/onvo-erp/" allow="clipboard-read; clipboard-write"></iframe>
-          </body>
-          </html>
+          mkdir -p apk-project/app/src/main/java/com/hawar/onvoerp
+          mkdir -p apk-project/app/src/main/res/values
+
+          cat << 'EOF' > apk-project/settings.gradle
+          rootProject.name = "ONVO ERP"
+          include ':app'
           EOF
-          npx cap add android
+
+          cat << 'EOF' > apk-project/build.gradle
+          buildscript {
+            repositories {
+              google()
+              mavenCentral()
+            }
+            dependencies {
+              classpath 'com.android.tools.build:gradle:8.2.2'
+            }
+          }
+          allprojects {
+            repositories {
+              google()
+              mavenCentral()
+            }
+          }
+          EOF
+
+          cat << 'EOF' > apk-project/app/build.gradle
+          plugins {
+            id 'com.android.application'
+          }
+          android {
+            namespace 'com.hawar.onvoerp'
+            compileSdk 34
+            defaultConfig {
+              applicationId "com.hawar.onvoerp"
+              minSdk 23
+              targetSdk 34
+              versionCode 1
+              versionName "1.0"
+            }
+            buildTypes {
+              release {
+                minifyEnabled false
+              }
+            }
+          }
+          dependencies {
+            implementation 'androidx.appcompat:appcompat:1.6.1'
+            implementation 'androidx.webkit:webkit:1.9.0'
+          }
+          EOF
+
+          cat << 'EOF' > apk-project/app/src/main/res/values/strings.xml
+          <resources>
+            <string name="app_name">ONVO ERP</string>
+          </resources>
+          EOF
+
+          cat << 'EOF' > apk-project/app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET" />
+            <application
+              android:label="@string/app_name"
+              android:usesCleartextTraffic="true"
+              android:theme="@style/Theme.AppCompat.Light.NoActionBar">
+              <activity
+                android:name=".MainActivity"
+                android:exported="true"
+                android:configChanges="orientation|screenSize|keyboardHidden">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN" />
+                  <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > apk-project/app/src/main/java/com/hawar/onvoerp/MainActivity.java
+          package com.hawar.onvoerp;
+
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import androidx.appcompat.app.AppCompatActivity;
+
+          public class MainActivity extends AppCompatActivity {
+            private WebView webView;
+
+            @Override
+            protected void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              webView = new WebView(this);
+              setContentView(webView);
+
+              WebSettings settings = webView.getSettings();
+              settings.setJavaScriptEnabled(true);
+              settings.setDomStorageEnabled(true);
+              settings.setDatabaseEnabled(true);
+              settings.setAllowFileAccess(true);
+
+              webView.setWebViewClient(new WebViewClient());
+              webView.loadUrl("https://hawarsport150-create.github.io/onvo-erp/");
+            }
+
+            @Override
+            public void onBackPressed() {
+              if (webView.canGoBack()) {
+                webView.goBack();
+              } else {
+                super.onBackPressed();
+              }
+            }
+          }
+          EOF
+
+          gradle wrapper --gradle-version 8.2 --distribution-type bin -p apk-project
 
       - name: Build Debug APK
         run: |
-          cd android-app/android
+          cd apk-project
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: onvo-erp-android-apk
-          path: android-app/android/app/build/outputs/apk/debug/app-debug.apk
+          path: apk-project/app/build/outputs/apk/debug/app-debug.apk
